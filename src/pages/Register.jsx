@@ -61,7 +61,7 @@ const Register = () => {
                         <label className="input-label" htmlFor="full_name">Full Name</label>
                         <input
                             id="full_name" type="text" name="full_name" className="input-field"
-                            placeholder="John Doe" value={formData.full_name} onChange={handleChange} required
+                            placeholder="ZATEX" value={formData.full_name} onChange={handleChange} required
                         />
                     </div>
 
@@ -70,7 +70,7 @@ const Register = () => {
                             <label className="input-label" htmlFor="university">University</label>
                             <input
                                 id="university" type="text" name="university" className="input-field"
-                                placeholder="Ex: Sorbonne" value={formData.university} onChange={handleChange} required
+                                placeholder="Ex: ENSIASD" value={formData.university} onChange={handleChange} required
                             />
                         </div>
 
@@ -87,7 +87,7 @@ const Register = () => {
                         <label className="input-label" htmlFor="email">Email address</label>
                         <input
                             id="email" type="email" name="email" className="input-field"
-                            placeholder="john@example.com" value={formData.email} onChange={handleChange} required
+                            placeholder="votre@example.com" value={formData.email} onChange={handleChange} required
                         />
                     </div>
 
