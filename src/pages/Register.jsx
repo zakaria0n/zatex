@@ -43,7 +43,7 @@ const Register = () => {
 
     return (
         <div className="app-container animate-fade-in" style={{ justifyContent: 'center', alignItems: 'center' }}>
-            <div className="glass-panel" style={{ width: '100%', maxWidth: '450px', padding: '2.5rem 2rem' }}>
+            <div className="glass-panel auth-panel">
                 <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
                     <img src={logo} alt="ZKR Logo" style={{ height: '48px', marginBottom: '1rem' }} />
                     <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', fontFamily: 'Outfit, sans-serif' }}>Create Account</h2>
@@ -65,7 +65,7 @@ const Register = () => {
                         />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                    <div className="grid-mobile-col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                         <div className="input-group">
                             <label className="input-label" htmlFor="university">University</label>
                             <input

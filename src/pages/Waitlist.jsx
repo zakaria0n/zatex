@@ -18,7 +18,7 @@ const Waitlist = () => {
 
     return (
         <div className="app-container animate-fade-in" style={{ justifyContent: 'center', alignItems: 'center' }}>
-            <div className="glass-panel" style={{ width: '100%', maxWidth: '450px', padding: '3rem 2rem', textAlign: 'center' }}>
+            <div className="glass-panel auth-panel" style={{ textAlign: 'center' }}>
                 <img src={logo} alt="ZATEX Logo" style={{ height: '48px', marginBottom: '1.5rem' }} />
 
                 <div style={{

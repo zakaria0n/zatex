@@ -236,16 +236,10 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
     };
 
     return (
-        <div style={{ display: 'flex', height: '100%', width: '100%', overflow: 'hidden' }}>
+        <div className="dashboard-wrapper">
 
             {/* Colonne Chat IA (Gauche) */}
-            <div style={{
-                width: '350px',
-                display: 'flex',
-                flexDirection: 'column',
-                borderRight: '1px solid var(--border-color)',
-                backgroundColor: 'var(--bg-surface)'
-            }}>
+            <div className="chat-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h3 style={{ fontSize: '0.9rem', fontWeight: '500', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <Bot size={16} color="var(--text-secondary)" />
@@ -322,7 +316,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
             </div>
 
             {/* Colonne Centrale : Éditeur LaTeX */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border-color)', backgroundColor: 'var(--bg-dark)' }}>
+            <div className="editor-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-surface)' }}>
                     <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                         <h3 style={{ fontSize: '1rem', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -361,7 +355,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
             </div>
 
             {/* Colonne Droite : Prévisualisation PDF */}
-            <div style={{ width: '40%', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-panel)' }}>
+            <div className="preview-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-surface)' }}>
                     <h3 style={{ fontSize: '1rem', fontWeight: '500', color: 'var(--text-primary)' }}>Prévisualisation</h3>
                     {pdfUrl && (

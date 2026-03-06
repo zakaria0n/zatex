@@ -268,3 +268,138 @@ h6 {
     transform: rotate(360deg);
   }
 }
+
+/* --- Responsive Design (Mobile First orientation) --- */
+
+/* Dashboard Layout Classes */
+.dashboard-wrapper {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+.chat-panel {
+  width: 350px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+}
+
+.editor-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-color);
+  background-color: var(--bg-dark);
+}
+
+.preview-panel {
+  width: 40%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-panel);
+}
+
+/* Sidebar styles */
+.app-sidebar {
+  width: 60px;
+  background-color: var(--bg-dark);
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1rem 0;
+}
+
+/* Responsive auth panels */
+.auth-panel {
+  width: 90%;
+  max-width: 450px;
+  padding: 2.5rem 2rem;
+}
+
+/* Media Queries pour Mobile et Tablette */
+@media (max-width: 1024px) {
+  .preview-panel {
+    width: 45%;
+  }
+}
+
+@media (max-width: 768px) {
+
+  /* On bascule le layout principal en colonne */
+  .app-container {
+    flex-direction: column;
+  }
+
+  /* La sidebar gauche devient une Topbar */
+  .app-sidebar {
+    width: 100% !important;
+    height: 60px !important;
+    flex-direction: row !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border-color);
+    padding: 0 1rem !important;
+    justify-content: space-between !important;
+  }
+
+  .app-sidebar .logo-container {
+    margin-bottom: 0 !important;
+  }
+
+  .app-sidebar .sidebar-nav {
+    flex: none !important;
+    flex-direction: row !important;
+    width: auto !important;
+  }
+
+  .app-sidebar .sidebar-footer {
+    flex-direction: row !important;
+    border-top: none !important;
+    padding-top: 0 !important;
+    width: auto !important;
+    border-left: 1px solid var(--border-color);
+    padding-left: 1rem;
+    gap: 0.5rem !important;
+  }
+
+  /* Le Dashboard s'empile verticalement */
+  .dashboard-wrapper {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  /* Chat prend la moitié de l'écran ou tout l'écran */
+  .chat-panel {
+    width: 100% !important;
+    height: 60vh !important;
+    flex-shrink: 0;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  /* L'éditeur de code est masqué sur mobile car inutilisable */
+  .editor-panel {
+    display: none !important;
+  }
+
+  /* Le PDF prend le reste */
+  .preview-panel {
+    width: 100% !important;
+    height: 60vh !important;
+    flex-shrink: 0;
+  }
+
+  /* Auth panels */
+  .auth-panel {
+    padding: 1.5rem 1rem !important;
+    width: 95% !important;
+  }
+
+  /* Inputs side by side go full width */
+  .grid-mobile-col {
+    grid-template-columns: 1fr !important;
+  }
+}

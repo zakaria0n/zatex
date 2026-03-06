@@ -28,7 +28,7 @@ const Login = () => {
 
     return (
         <div className="app-container animate-fade-in" style={{ justifyContent: 'center', alignItems: 'center' }}>
-            <div className="glass-panel" style={{ width: '100%', maxWidth: '400px', padding: '2.5rem 2rem' }}>
+            <div className="glass-panel auth-panel">
                 <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
                     <img src={logo} alt="ZKR Logo" style={{ height: '48px', marginBottom: '1rem' }} />
                     <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', fontFamily: 'Outfit, sans-serif' }}>Welcome Back</h2>
