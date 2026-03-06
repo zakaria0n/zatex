@@ -39,6 +39,23 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
     const [isGenerating, setIsGenerating] = useState(false);
     const messagesEndRef = useRef(null);
     const [selectedFile, setSelectedFile] = useState(null);
+    const [compileTimeout, setCompileTimeout] = useState(null);
+
+    // Auto-compilation (Debounce 2000ms)
+    useEffect(() => {
+        // Ne pas auto-compiler si le code est vide ou pendant l'initialisation
+        if (!latexCode || isCompiling) return;
+
+        if (compileTimeout) clearTimeout(compileTimeout);
+
+        const timeoutId = setTimeout(() => {
+            compileLatex();
+        }, 2000);
+
+        setCompileTimeout(timeoutId);
+
+        return () => clearTimeout(timeoutId);
+    }, [latexCode]); // L'auto-compilation se déclenche 2s après le dernier changement dans latexCode
 
     // Scroll to bottom of chat
     useEffect(() => {
@@ -123,44 +140,93 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
             const basePrompt = userMessage || (selectedFile ? "Voici un fichier. Peux-tu l'analyser ou le formater en LaTeX ?" : "");
             const finalPrompt = selectedFile ? `${basePrompt}\n\nVoici le contenu du fichier:\n${fileExtractedText}` : basePrompt;
 
-            // On envoie un simple JSON vu qu'on a déjà le texte en string ! Plus besoin de formData/multer
-            const { data } = await axios.post(
-                `${API_URL}/api/chat`,
-                {
+            // Ajoute une bulle de chargement vide pour l'assistant qui va se remplir via SSE
+            setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
+
+            const response = await fetch(`${API_URL}/api/chat`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${session.access_token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
                     prompt: finalPrompt,
                     history: messages.map(m => ({ role: m.role, content: m.content }))
-                },
-                {
-                    headers: {
-                        Authorization: `Bearer ${session.access_token}`,
-                        'Content-Type': 'application/json'
+                })
+            });
+
+            if (!response.ok) {
+                const errData = await response.json();
+                throw new Error(errData.error || 'Erreur réseau');
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder("utf-8");
+            let assistantFullResponse = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                    if (line.trim() === 'data: [DONE]') {
+                        break;
+                    }
+                    if (line.startsWith('data: ')) {
+                        try {
+                            const data = JSON.parse(line.replace(/^data: /, ''));
+                            if (data.error) throw new Error(data.error);
+                            if (data.content) {
+                                assistantFullResponse += data.content;
+
+                                // Mise à jour progressive du chat
+                                setMessages(prev => {
+                                    const newMessages = [...prev];
+                                    newMessages[newMessages.length - 1].content =
+                                        assistantFullResponse.replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Génération du code LaTeX en cours...]*\n').trim();
+                                    return newMessages;
+                                });
+
+                                // Extraction progressive du bloc LaTeX pour l'injecter dans l'éditeur
+                                const match = assistantFullResponse.match(/```(?:latex|tex)?\s*([\s\S]*?)(?:```|$)/);
+                                if (match && match[1]) {
+                                    setLatexCode(match[1].trim());
+                                }
+                            }
+                        } catch (e) {
+                            // Erreur de parsing sur un fragment, on l'ignore silencieusement
+                        }
                     }
                 }
-            );
-
-            const resultContent = data.content;
-
-            // 1. On affiche la réponse complète (ou nettoyée) dans le chat
-            const displayResponse = resultContent.replace(/```(?:latex|tex)?\s*[\s\S]*?```/g, '\n*[Code LaTeX mis à jour dans l\'éditeur]*\n').trim();
-            setMessages(prev => [...prev, { role: 'assistant', content: displayResponse || "J'ai mis à jour votre code LaTeX !" }]);
-
-            // 2. On extrait le code LaTeX pour l'éditeur
-            const match = resultContent.match(/```(?:latex|tex)?\s*([\s\S]*?)```/);
-            if (match) {
-                setLatexCode(match[1].trim());
             }
+
+            // Nettoyage final du chat une fois fini (retrait complet du bloc de code du chat textuel)
+            setMessages(prev => {
+                const newMessages = [...prev];
+                newMessages[newMessages.length - 1].content =
+                    assistantFullResponse.replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Code LaTeX mis à jour]*\n').trim();
+                return newMessages;
+            });
 
             setSelectedFile(null); // Clear file
         } catch (error) {
             console.error("Erreur Chat API", error);
+            const errorMsg = error.message || "Désolé, une erreur s'est produite avec l'IA.";
 
-            // On essaie de récupérer le message d'erreur exact du backend s'il existe
-            let errorMsg = "Désolé, une erreur s'est produite avec l'IA.";
-            if (error.response && error.response.data && error.response.data.error) {
-                errorMsg = `Erreur : ${error.response.data.error}`;
-            }
-
-            setMessages(prev => [...prev, { role: 'assistant', content: errorMsg }]);
+            // Si le flux a foiré au milieu, on met quand même le message d'erreur
+            setMessages(prev => {
+                const newMsgs = [...prev];
+                // Si la dernière bulle est celle de l'IA (vide ou incomplète)
+                if (newMsgs[newMsgs.length - 1].role === 'assistant') {
+                    newMsgs[newMsgs.length - 1].content = errorMsg;
+                } else {
+                    newMsgs.push({ role: 'assistant', content: errorMsg });
+                }
+                return newMsgs;
+            });
             alert(errorMsg);
         } finally {
             setIsGenerating(false);
