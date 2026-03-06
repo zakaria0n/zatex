@@ -29,6 +29,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
 `);
     const [pdfUrl, setPdfUrl] = useState(null);
     const [isCompiling, setIsCompiling] = useState(false);
+    const [compileError, setCompileError] = useState(false);
     const [theme, setTheme] = useState('normal');
 
     // Chat State
@@ -64,6 +65,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
 
     const compileLatex = async () => {
         setIsCompiling(true);
+        setCompileError(false);
         try {
             const { data } = await axios.post(
                 `${API_URL}/api/latex/compile`,
@@ -76,7 +78,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
             }
         } catch (error) {
             console.error("Compilation error", error);
-            alert("Erreur lors de la compilation LaTeX.");
+            setCompileError(true);
         } finally {
             setIsCompiling(false);
         }
@@ -382,6 +384,11 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                             style={{ border: 'none' }}
                             title="PDF Preview"
                         />
+                    ) : compileError ? (
+                        <div style={{ color: 'var(--danger)', textAlign: 'center' }}>
+                            <FileText size={48} style={{ opacity: 0.5, margin: '0 auto 1rem' }} />
+                            <p>Erreur lors de la compilation LaTeX</p>
+                        </div>
                     ) : (
                         <div style={{ color: '#4b5563', textAlign: 'center' }}>
                             <FileText size={48} style={{ opacity: 0.5, margin: '0 auto 1rem' }} />
