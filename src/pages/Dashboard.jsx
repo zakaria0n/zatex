@@ -153,7 +153,8 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                 },
                 body: JSON.stringify({
                     prompt: finalPrompt,
-                    history: messages.map(m => ({ role: m.role, content: m.content }))
+                    history: messages.map(m => ({ role: m.role, content: m.content })),
+                    currentLatex: latexCode
                 })
             });
 
