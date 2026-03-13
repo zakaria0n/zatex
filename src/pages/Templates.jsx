@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Editor from '@monaco-editor/react';
-import { Send, Save, Bot, User, FileText, ChevronLeft } from 'lucide-react';
+import { Send, Save, Bot, User, FileText, ChevronLeft, Play, RefreshCw, Download } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -23,6 +23,12 @@ const Templates = () => {
 `);
     const [isSaving, setIsSaving] = useState(false);
 
+    // Compilation State
+    const [pdfUrl, setPdfUrl] = useState(null);
+    const [isCompiling, setIsCompiling] = useState(false);
+    const [compileError, setCompileError] = useState(false);
+    const [compileTimeout, setCompileTimeout] = useState(null);
+
     // Chat State
     const [messages, setMessages] = useState([
         { role: 'assistant', content: "Je suis le générateur de templates. Décrivez-moi la structure du document que vous souhaitez créer (ex: 'Rapport avec un grand logo, une introduction et une conclusion')." }
@@ -31,9 +37,47 @@ const Templates = () => {
     const [isGenerating, setIsGenerating] = useState(false);
     const messagesEndRef = useRef(null);
 
+    // Auto-compilation (Debounce 2000ms)
+    useEffect(() => {
+        if (!latexCode || isCompiling) return;
+        if (compileTimeout) clearTimeout(compileTimeout);
+        const timeoutId = setTimeout(() => {
+            compileLatex();
+        }, 2000);
+        setCompileTimeout(timeoutId);
+        return () => clearTimeout(timeoutId);
+    }, [latexCode]);
+
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
+
+    const compileLatex = async () => {
+        setIsCompiling(true);
+        setCompileError(false);
+        try {
+            const { data } = await axios.post(
+                `${API_URL}/api/latex/compile`,
+                { latexContent: latexCode, title: templateName, templateId: null },
+                { headers: { Authorization: `Bearer ${session.access_token}` } }
+            );
+
+            if (data.document?.pdf_url) {
+                setPdfUrl(data.document.pdf_url);
+            }
+        } catch (error) {
+            console.error("Compilation error", error);
+            setCompileError(true);
+        } finally {
+            setIsCompiling(false);
+        }
+    };
+
+    const downloadPdf = () => {
+        if (pdfUrl) {
+            window.open(pdfUrl, '_blank');
+        }
+    };
 
     const handleSendMessage = async (e) => {
         e.preventDefault();
@@ -154,8 +198,8 @@ Demande: ${userMessage}`;
 
     return (
         <div className="dashboard-wrapper">
-            {/* Colonne Chat IA */}
-            <div className="chat-panel" style={{ flex: '0 0 400px' }}>
+            {/* Colonne Chat IA (Gauche) */}
+            <div className="chat-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <button onClick={() => navigate('/')} className="btn" style={{ background: 'transparent', padding: '4px', border: 'none' }} title="Retour au Dashboard">
                         <ChevronLeft size={20} color="var(--text-secondary)" />
@@ -206,8 +250,8 @@ Demande: ${userMessage}`;
                 </div>
             </div>
 
-            {/* Colonne Éditeur LaTeX */}
-            <div className="editor-panel" style={{ flex: 1 }}>
+            {/* Colonne Centrale : Éditeur LaTeX */}
+            <div className="editor-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-surface)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
                         <FileText size={18} color="var(--text-secondary)" />
@@ -216,15 +260,21 @@ Demande: ${userMessage}`;
                             className="input-field"
                             value={templateName}
                             onChange={(e) => setTemplateName(e.target.value)}
-                            style={{ marginBottom: 0, minWidth: '250px', padding: '6px 10px' }}
+                            style={{ marginBottom: 0, minWidth: '200px', padding: '6px 10px' }}
                             placeholder="Nom du Template"
                         />
                     </div>
                     
-                    <button onClick={handleSaveTemplate} className="btn btn-primary" disabled={isSaving}>
-                        <Save size={16} />
-                        <span>Sauvegarder Template</span>
-                    </button>
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                        <button onClick={compileLatex} className="btn btn-secondary" disabled={isCompiling}>
+                            {isCompiling ? <RefreshCw size={16} className="loader" style={{ border: 'none' }} /> : <Play size={16} />}
+                            <span>Essayer</span>
+                        </button>
+                        <button onClick={handleSaveTemplate} className="btn btn-primary" disabled={isSaving}>
+                            <Save size={16} />
+                            <span>Sauvegarder</span>
+                        </button>
+                    </div>
                 </div>
                 <div style={{ flex: 1 }}>
                     <Editor
@@ -237,6 +287,45 @@ Demande: ${userMessage}`;
                     />
                 </div>
             </div>
+
+            {/* Colonne Droite : Prévisualisation PDF */}
+            <div className="preview-panel">
+                <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-surface)' }}>
+                    <h3 style={{ fontSize: '1rem', fontWeight: '500', color: 'var(--text-primary)' }}>Prévisualisation du Template</h3>
+                    {pdfUrl && (
+                        <button onClick={downloadPdf} className="btn btn-secondary" style={{ padding: '0.25rem 0.75rem' }}>
+                            <Download size={16} /> Télécharger
+                        </button>
+                    )}
+                </div>
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {isCompiling ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem', color: '#4b5563' }}>
+                            <RefreshCw size={32} className="loader" style={{ borderColor: '#3b82f6', borderTopColor: 'transparent', border: 'none' }} />
+                            <p>Compilation du template...</p>
+                        </div>
+                    ) : pdfUrl ? (
+                        <iframe
+                            src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0`}
+                            width="100%"
+                            height="100%"
+                            style={{ border: 'none' }}
+                            title="PDF Preview"
+                        />
+                    ) : compileError ? (
+                        <div style={{ color: 'var(--danger)', textAlign: 'center' }}>
+                            <FileText size={48} style={{ opacity: 0.5, margin: '0 auto 1rem' }} />
+                            <p>Erreur lors de la compilation</p>
+                        </div>
+                    ) : (
+                        <div style={{ color: '#4b5563', textAlign: 'center' }}>
+                            <FileText size={48} style={{ opacity: 0.5, margin: '0 auto 1rem' }} />
+                            <p>Visualisation du brouillon ici.</p>
+                        </div>
+                    )}
+                </div>
+            </div>
+            
         </div>
     );
 };
