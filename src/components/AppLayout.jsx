@@ -22,8 +22,11 @@ const AppLayout = ({ children }) => {
                 </div>
 
                 <nav className="sidebar-nav" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%', alignItems: 'center' }}>
-                    <div className="sidebar-link active" title="Nouveau Document" style={{ width: '40px', height: '40px', justifyContent: 'center', padding: 0 }}>
+                    <div className="sidebar-link" title="Dashboard principal" style={{ width: '40px', height: '40px', justifyContent: 'center', padding: 0, cursor: 'pointer' }} onClick={() => navigate('/')}>
                         <FileText size={20} />
+                    </div>
+                    <div className="sidebar-link" title="Gérer les Templates" style={{ width: '40px', height: '40px', justifyContent: 'center', padding: 0, cursor: 'pointer' }} onClick={() => navigate('/templates')}>
+                        <span style={{ fontSize: '20px' }}>📄</span>
                     </div>
                 </nav>
 

@@ -5,11 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
-import logo from '../assets/logo.png';
 
-// Configurer le worker PDF.js avec le fichier local (vite bundle)
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
-
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 const Dashboard = () => {
@@ -30,7 +27,10 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
     const [pdfUrl, setPdfUrl] = useState(null);
     const [isCompiling, setIsCompiling] = useState(false);
     const [compileError, setCompileError] = useState(false);
-    const [theme, setTheme] = useState('normal');
+
+    // Templates State
+    const [templates, setTemplates] = useState([]);
+    const [selectedTemplateId, setSelectedTemplateId] = useState('');
 
     // Chat State
     const [messages, setMessages] = useState([
@@ -42,23 +42,34 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
     const [selectedFile, setSelectedFile] = useState(null);
     const [compileTimeout, setCompileTimeout] = useState(null);
 
+    // Charger les templates
+    useEffect(() => {
+        const fetchTemplates = async () => {
+            try {
+                const { data } = await axios.get(`${API_URL}/api/templates`, {
+                    headers: { Authorization: `Bearer ${session.access_token}` }
+                });
+                if (data.templates) {
+                    setTemplates(data.templates);
+                }
+            } catch (err) {
+                console.error("Erreur chargement templates", err);
+            }
+        };
+        fetchTemplates();
+    }, [session.access_token]);
+
     // Auto-compilation (Debounce 2000ms)
     useEffect(() => {
-        // Ne pas auto-compiler si le code est vide ou pendant l'initialisation
         if (!latexCode || isCompiling) return;
-
         if (compileTimeout) clearTimeout(compileTimeout);
-
         const timeoutId = setTimeout(() => {
             compileLatex();
         }, 2000);
-
         setCompileTimeout(timeoutId);
-
         return () => clearTimeout(timeoutId);
-    }, [latexCode]); // L'auto-compilation se déclenche 2s après le dernier changement dans latexCode
+    }, [latexCode]);
 
-    // Scroll to bottom of chat
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
@@ -69,7 +80,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
         try {
             const { data } = await axios.post(
                 `${API_URL}/api/latex/compile`,
-                { latexContent: latexCode, title: 'Document', theme },
+                { latexContent: latexCode, title: 'Document', templateId: selectedTemplateId || null },
                 { headers: { Authorization: `Bearer ${session.access_token}` } }
             );
 
@@ -90,12 +101,11 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
         }
     };
 
-    // Fonction utilitaire pour extraire le texte d'un PDF côté client
     const extractTextFromPdf = async (file) => {
         const arrayBuffer = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
         let text = '';
-        const maxPages = Math.min(pdf.numPages, 30); // Limite à 30 pages pour éviter de freeze le navigateur
+        const maxPages = Math.min(pdf.numPages, 30);
         for (let i = 1; i <= maxPages; i++) {
             const page = await pdf.getPage(i);
             const content = await page.getTextContent();
@@ -112,28 +122,24 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
         const userMessage = currentPrompt.trim();
         const fileName = selectedFile ? selectedFile.name : null;
 
-        // Add User Message to UI
         let displayMessage = userMessage;
         if (fileName) {
             displayMessage += displayMessage ? `\n[Fichier joint: ${fileName}]` : `[Fichier joint: ${fileName}]`;
         }
 
-        setMessages(prev => [...prev, { role: 'user', content: displayMessage || `[Fichier joint: ${fileName}]` }]);
+        setMessages(prev => [...prev, { role: 'user', content: displayMessage }]);
         setCurrentPrompt('');
         setIsGenerating(true);
 
         try {
             let fileExtractedText = '';
-
-            // Extraction locale du texte si c'est un PDF ou un TXT
             if (selectedFile) {
                 if (selectedFile.type === 'application/pdf' || selectedFile.name.toLowerCase().endsWith('.pdf')) {
                     fileExtractedText = await extractTextFromPdf(selectedFile);
                 } else {
-                    fileExtractedText = await selectedFile.text(); // natif JS pour les Txt, Md etc..
+                    fileExtractedText = await selectedFile.text();
                 }
 
-                // Tronquer le texte si trop long (15000 chars)
                 if (fileExtractedText.length > 15000) {
                     fileExtractedText = fileExtractedText.substring(0, 15000) + '\n\n...(Texte tronqué)';
                 }
@@ -142,7 +148,9 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
             const basePrompt = userMessage || (selectedFile ? "Voici un fichier. Peux-tu l'analyser ou le formater en LaTeX ?" : "");
             const finalPrompt = selectedFile ? `${basePrompt}\n\nVoici le contenu du fichier:\n${fileExtractedText}` : basePrompt;
 
-            // Ajoute une bulle de chargement vide pour l'assistant qui va se remplir via SSE
+            const selectedTemplateObj = templates.find(t => t.id === selectedTemplateId);
+            const templateContent = selectedTemplateObj ? selectedTemplateObj.latex_content : '';
+
             setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
 
             const response = await fetch(`${API_URL}/api/chat`, {
@@ -154,7 +162,8 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                 body: JSON.stringify({
                     prompt: finalPrompt,
                     history: messages.map(m => ({ role: m.role, content: m.content })),
-                    currentLatex: latexCode
+                    currentLatex: latexCode,
+                    templateContent: templateContent
                 })
             });
 
@@ -175,9 +184,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                 const lines = chunk.split('\n');
 
                 for (const line of lines) {
-                    if (line.trim() === 'data: [DONE]') {
-                        break;
-                    }
+                    if (line.trim() === 'data: [DONE]') break;
                     if (line.startsWith('data: ')) {
                         try {
                             const data = JSON.parse(line.replace(/^data: /, ''));
@@ -185,7 +192,6 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                             if (data.content) {
                                 assistantFullResponse += data.content;
 
-                                // Mise à jour progressive du chat
                                 setMessages(prev => {
                                     const newMessages = [...prev];
                                     newMessages[newMessages.length - 1].content =
@@ -193,20 +199,16 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                                     return newMessages;
                                 });
 
-                                // Extraction progressive du bloc LaTeX pour l'injecter dans l'éditeur
                                 const match = assistantFullResponse.match(/```(?:latex|tex)?\s*([\s\S]*?)(?:```|$)/);
                                 if (match && match[1]) {
                                     setLatexCode(match[1].trim());
                                 }
                             }
-                        } catch (e) {
-                            // Erreur de parsing sur un fragment, on l'ignore silencieusement
-                        }
+                        } catch (e) { }
                     }
                 }
             }
 
-            // Nettoyage final du chat une fois fini (retrait complet du bloc de code du chat textuel)
             setMessages(prev => {
                 const newMessages = [...prev];
                 newMessages[newMessages.length - 1].content =
@@ -214,15 +216,12 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                 return newMessages;
             });
 
-            setSelectedFile(null); // Clear file
+            setSelectedFile(null);
         } catch (error) {
             console.error("Erreur Chat API", error);
             const errorMsg = error.message || "Désolé, une erreur s'est produite avec l'IA.";
-
-            // Si le flux a foiré au milieu, on met quand même le message d'erreur
             setMessages(prev => {
                 const newMsgs = [...prev];
-                // Si la dernière bulle est celle de l'IA (vide ou incomplète)
                 if (newMsgs[newMsgs.length - 1].role === 'assistant') {
                     newMsgs[newMsgs.length - 1].content = errorMsg;
                 } else {
@@ -238,13 +237,12 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
 
     return (
         <div className="dashboard-wrapper">
-
             {/* Colonne Chat IA (Gauche) */}
             <div className="chat-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h3 style={{ fontSize: '0.9rem', fontWeight: '500', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <Bot size={16} color="var(--text-secondary)" />
-                        Assistant d'Édition
+                        Assistant ZATEX
                     </h3>
                     <button
                         className="btn btn-secondary"
@@ -304,7 +302,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                         <input
                             type="text"
                             className="input-field"
-                            placeholder="Générer un tableau..."
+                            placeholder="Générer un document..."
                             value={currentPrompt}
                             onChange={(e) => setCurrentPrompt(e.target.value)}
                             style={{ flex: 1, marginBottom: 0 }}
@@ -323,14 +321,17 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                         <h3 style={{ fontSize: '1rem', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <FileText size={18} color="var(--text-secondary)" /> Source (.tex)
                         </h3>
+                        {/* Sélecteur de Templates */}
                         <select
                             className="input-field"
                             style={{ padding: '4px 8px', fontSize: '0.8rem', width: 'auto', marginBottom: 0 }}
-                            value={theme}
-                            onChange={(e) => setTheme(e.target.value)}
+                            value={selectedTemplateId}
+                            onChange={(e) => setSelectedTemplateId(e.target.value)}
                         >
-                            <option value="normal">Thème Classique</option>
-                            <option value="universitaire">Thème Universitaire (Auto-Cover)</option>
+                            <option value="">Aucun template (Classique)</option>
+                            {templates.map(t => (
+                                <option key={t.id} value={t.id}>{t.name}</option>
+                            ))}
                         </select>
                     </div>
                     <button onClick={compileLatex} className="btn btn-primary" disabled={isCompiling}>

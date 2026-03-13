@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 // Pages placeholders (to be created)
@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Waitlist from './pages/Waitlist';
 import Dashboard from './pages/Dashboard';
+import Templates from './pages/Templates';
 import AppLayout from './components/AppLayout';
 
 // Protected Route Component
@@ -68,10 +69,13 @@ function App() {
           <Route path="/" element={
             <ProtectedRoute>
               <AppLayout>
-                <Dashboard />
+                <Outlet />
               </AppLayout>
             </ProtectedRoute>
-          } />
+          }>
+            <Route index element={<Dashboard />} />
+            <Route path="templates" element={<Templates />} />
+          </Route>
 
           {/* Default redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
