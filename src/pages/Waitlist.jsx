@@ -1,5 +1,5 @@
 import React from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { Link, Navigate } from 'react-router-dom';
 import { Clock, LogOut } from 'lucide-react';
 import logo from '../assets/logo.png';

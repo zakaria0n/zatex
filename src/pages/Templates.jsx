@@ -1,77 +1,85 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
-import { Send, Save, Bot, User, FileText, ChevronLeft, Play, RefreshCw, Download } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { Bot, ChevronLeft, Download, FileText, Play, RefreshCw, Save, Send, User } from 'lucide-react';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/useAuth';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 const Templates = () => {
     const { session } = useAuth();
     const navigate = useNavigate();
-
-    const [templateName, setTemplateName] = useState('Nouveau Template');
+    const [templateName, setTemplateName] = useState('Nouveau template');
     const [latexCode, setLatexCode] = useState(`\\documentclass{article}
 \\usepackage[utf8]{inputenc}
 
-% Ajoutez vos styles et réglages ici
+% Ajoutez vos styles et reglages ici
 
 \\begin{document}
-% Le contenu généré par l'IA viendra ci-dessous
+% Le contenu genere par l'IA viendra ci-dessous
 \\end{document}
 `);
     const [isSaving, setIsSaving] = useState(false);
-
-    // Compilation State
     const [pdfUrl, setPdfUrl] = useState(null);
     const [isCompiling, setIsCompiling] = useState(false);
-    const [compileError, setCompileError] = useState(false);
-    const [compileTimeout, setCompileTimeout] = useState(null);
-
-    // Chat State
+    const [compileError, setCompileError] = useState(null);
     const [messages, setMessages] = useState([
-        { role: 'assistant', content: "Je suis le générateur de templates. Décrivez-moi la structure du document que vous souhaitez créer (ex: 'Rapport avec un grand logo, une introduction et une conclusion')." }
+        { role: 'assistant', content: "Je suis le generateur de templates. Decrivez la structure du document que vous souhaitez creer." }
     ]);
     const [currentPrompt, setCurrentPrompt] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
     const messagesEndRef = useRef(null);
-
-    // Auto-compilation (Debounce 2000ms)
-    useEffect(() => {
-        if (!latexCode || isCompiling) return;
-        if (compileTimeout) clearTimeout(compileTimeout);
-        const timeoutId = setTimeout(() => {
-            compileLatex();
-        }, 2000);
-        setCompileTimeout(timeoutId);
-        return () => clearTimeout(timeoutId);
-    }, [latexCode]);
+    const compileTimeoutRef = useRef(null);
 
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages]);
 
-    const compileLatex = async () => {
+    const compileLatexPreview = useCallback(async () => {
+        if (!latexCode.trim()) {
+            return;
+        }
+
         setIsCompiling(true);
-        setCompileError(false);
+        setCompileError(null);
+
         try {
             const { data } = await axios.post(
                 `${API_URL}/api/latex/compile`,
-                { latexContent: latexCode, title: templateName, templateId: null },
+                {
+                    latexContent: latexCode,
+                    title: templateName,
+                    templateId: null,
+                    saveDocument: false
+                },
                 { headers: { Authorization: `Bearer ${session.access_token}` } }
             );
 
-            if (data.document?.pdf_url) {
-                setPdfUrl(data.document.pdf_url);
-            }
+            setPdfUrl(data.pdfUrl || null);
         } catch (error) {
-            console.error("Compilation error", error);
-            setCompileError(true);
+            console.error('Compilation error', error);
+            setCompileError(error.response?.data?.error || error.message || 'Erreur de compilation');
         } finally {
             setIsCompiling(false);
         }
-    };
+    }, [latexCode, session.access_token, templateName]);
+
+    useEffect(() => {
+        if (compileTimeoutRef.current) {
+            clearTimeout(compileTimeoutRef.current);
+        }
+
+        compileTimeoutRef.current = setTimeout(() => {
+            void compileLatexPreview();
+        }, 2000);
+
+        return () => {
+            if (compileTimeoutRef.current) {
+                clearTimeout(compileTimeoutRef.current);
+            }
+        };
+    }, [compileLatexPreview, latexCode]);
 
     const downloadPdf = () => {
         if (pdfUrl) {
@@ -79,95 +87,110 @@ const Templates = () => {
         }
     };
 
-    const handleSendMessage = async (e) => {
-        e.preventDefault();
-        if (!currentPrompt.trim() || isGenerating) return;
+    const handleSendMessage = async (event) => {
+        event.preventDefault();
+        if (!currentPrompt.trim() || isGenerating) {
+            return;
+        }
 
         const userMessage = currentPrompt.trim();
-        setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
+        setMessages((prev) => [...prev, { role: 'user', content: userMessage }, { role: 'assistant', content: '' }]);
         setCurrentPrompt('');
         setIsGenerating(true);
 
         try {
-            setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
-
-            // Modification systémique du prompt pour forcer la création de TEMPLATE
-            const templatePrompt = `L'utilisateur souhaite créer un TEMPLATE LaTeX réutilisable.
-Il ne veut pas le contenu final, mais la STRUCTURE et la MISE EN PAGE.
+            const templatePrompt = `L'utilisateur souhaite creer un template LaTeX reutilisable.
+Il veut la structure et la mise en page, pas le contenu final.
 Demande: ${userMessage}`;
 
             const response = await fetch(`${API_URL}/api/chat`, {
                 method: 'POST',
                 headers: {
-                    'Authorization': `Bearer ${session.access_token}`,
+                    Authorization: `Bearer ${session.access_token}`,
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
                     prompt: templatePrompt,
-                    history: messages.map(m => ({ role: m.role, content: m.content })),
+                    history: messages.map((message) => ({ role: message.role, content: message.content })),
                     currentLatex: latexCode
                 })
             });
 
-            if (!response.ok) throw new Error('Erreur réseau');
+            if (!response.ok) {
+                throw new Error('Erreur reseau');
+            }
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder("utf-8");
+            const reader = response.body?.getReader();
+            if (!reader) {
+                throw new Error('Streaming indisponible.');
+            }
+
+            const decoder = new TextDecoder('utf-8');
             let assistantFullResponse = '';
 
             while (true) {
                 const { done, value } = await reader.read();
-                if (done) break;
+                if (done) {
+                    break;
+                }
 
                 const chunk = decoder.decode(value, { stream: true });
                 const lines = chunk.split('\n');
 
                 for (const line of lines) {
-                    if (line.trim() === 'data: [DONE]') break;
-                    if (line.startsWith('data: ')) {
-                        try {
-                            const data = JSON.parse(line.replace(/^data: /, ''));
-                            if (data.error) throw new Error(data.error);
-                            if (data.content) {
-                                assistantFullResponse += data.content;
+                    if (line.trim() === 'data: [DONE]') {
+                        break;
+                    }
 
-                                setMessages(prev => {
-                                    const newMessages = [...prev];
-                                    newMessages[newMessages.length - 1].content =
-                                        assistantFullResponse.replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Génération du template LaTeX en cours...]*\n').trim();
-                                    return newMessages;
-                                });
+                    if (!line.startsWith('data: ')) {
+                        continue;
+                    }
 
-                                const match = assistantFullResponse.match(/```(?:latex|tex)?\s*([\s\S]*?)(?:```|$)/);
-                                if (match && match[1]) {
-                                    setLatexCode(match[1].trim());
-                                }
-                            }
-                        } catch (e) { }
+                    try {
+                        const data = JSON.parse(line.replace(/^data: /, ''));
+                        if (data.error) {
+                            throw new Error(data.error);
+                        }
+
+                        if (!data.content) {
+                            continue;
+                        }
+
+                        assistantFullResponse += data.content;
+
+                        setMessages((prev) => {
+                            const nextMessages = [...prev];
+                            nextMessages[nextMessages.length - 1].content = assistantFullResponse
+                                .replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Generation du template LaTeX en cours...]*\n')
+                                .trim();
+                            return nextMessages;
+                        });
+
+                        const match = assistantFullResponse.match(/```(?:latex|tex)?\s*([\s\S]*?)(?:```|$)/);
+                        if (match?.[1]) {
+                            setLatexCode(match[1].trim());
+                        }
+                    } catch (error) {
+                        console.error('Erreur parsing SSE template:', error);
                     }
                 }
             }
 
-            setMessages(prev => {
-                const newMessages = [...prev];
-                newMessages[newMessages.length - 1].content =
-                    assistantFullResponse.replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Template LaTeX mis à jour]*\n').trim();
-                return newMessages;
+            setMessages((prev) => {
+                const nextMessages = [...prev];
+                nextMessages[nextMessages.length - 1].content = assistantFullResponse
+                    .replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Template LaTeX mis a jour]*\n')
+                    .trim();
+                return nextMessages;
             });
-
         } catch (error) {
-            console.error("Erreur Chat API", error);
-            const errorMsg = error.message || "Erreur de génération du template.";
-            setMessages(prev => {
-                const newMsgs = [...prev];
-                if (newMsgs[newMsgs.length - 1].role === 'assistant') {
-                    newMsgs[newMsgs.length - 1].content = errorMsg;
-                } else {
-                    newMsgs.push({ role: 'assistant', content: errorMsg });
-                }
-                return newMsgs;
+            console.error('Erreur Chat API', error);
+            const errorMsg = error.message || 'Erreur de generation du template.';
+            setMessages((prev) => {
+                const nextMessages = [...prev];
+                nextMessages[nextMessages.length - 1].content = errorMsg;
+                return nextMessages;
             });
-            alert(errorMsg);
         } finally {
             setIsGenerating(false);
         }
@@ -175,22 +198,22 @@ Demande: ${userMessage}`;
 
     const handleSaveTemplate = async () => {
         if (!templateName.trim()) {
-            alert('Veuillez donner un nom à votre template');
+            setCompileError('Veuillez donner un nom a votre template.');
             return;
         }
 
         setIsSaving(true);
+
         try {
             await axios.post(
                 `${API_URL}/api/templates`,
                 { name: templateName, latexContent: latexCode },
                 { headers: { Authorization: `Bearer ${session.access_token}` } }
             );
-            alert('Template sauvegardé avec succès ! Vous pouvez maintenant l\'utiliser sur le Dashboard.');
             navigate('/');
         } catch (error) {
-            console.error("Erreur de sauvegarde", error);
-            alert("Impossible de sauvegarder le template.");
+            console.error('Erreur de sauvegarde', error);
+            setCompileError("Impossible de sauvegarder le template.");
         } finally {
             setIsSaving(false);
         }
@@ -198,31 +221,39 @@ Demande: ${userMessage}`;
 
     return (
         <div className="dashboard-wrapper">
-            {/* Colonne Chat IA (Gauche) */}
             <div className="chat-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <button onClick={() => navigate('/')} className="btn" style={{ background: 'transparent', padding: '4px', border: 'none' }} title="Retour au Dashboard">
+                    <button onClick={() => navigate('/')} className="btn" style={{ background: 'transparent', padding: '4px', border: 'none' }} title="Retour au dashboard">
                         <ChevronLeft size={20} color="var(--text-secondary)" />
                     </button>
                     <h3 style={{ fontSize: '0.9rem', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Bot size={16} /> IA Création de Template
+                        <Bot size={16} /> IA creation de template
                     </h3>
                 </div>
 
-                {/* Messages */}
                 <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                     {messages.map((msg, index) => (
-                        <div key={index} style={{
-                            display: 'flex',
-                            flexDirection: msg.role === 'user' ? 'row-reverse' : 'row',
-                            gap: '10px'
-                        }}>
-                            <div style={{
-                                width: '28px', height: '28px', borderRadius: '4px', flexShrink: 0,
-                                backgroundColor: msg.role === 'user' ? 'var(--bg-panel)' : 'var(--bg-dark)',
-                                border: '1px solid var(--border-color)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center'
-                            }}>
+                        <div
+                            key={`${msg.role}-${index}`}
+                            style={{
+                                display: 'flex',
+                                flexDirection: msg.role === 'user' ? 'row-reverse' : 'row',
+                                gap: '10px'
+                            }}
+                        >
+                            <div
+                                style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '4px',
+                                    flexShrink: 0,
+                                    backgroundColor: msg.role === 'user' ? 'var(--bg-panel)' : 'var(--bg-dark)',
+                                    border: '1px solid var(--border-color)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                }}
+                            >
                                 {msg.role === 'user' ? <User size={14} /> : <Bot size={14} />}
                             </div>
                             <div className={`chat-bubble ${msg.role === 'assistant' ? 'bubble-ai' : 'bubble-user'}`}>
@@ -240,7 +271,7 @@ Demande: ${userMessage}`;
                             className="input-field"
                             placeholder="Structurez mon code LaTeX..."
                             value={currentPrompt}
-                            onChange={(e) => setCurrentPrompt(e.target.value)}
+                            onChange={(event) => setCurrentPrompt(event.target.value)}
                             style={{ flex: 1, marginBottom: 0 }}
                         />
                         <button type="submit" className="btn btn-primary" disabled={isGenerating}>
@@ -250,7 +281,6 @@ Demande: ${userMessage}`;
                 </div>
             </div>
 
-            {/* Colonne Centrale : Éditeur LaTeX */}
             <div className="editor-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-surface)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
@@ -259,16 +289,16 @@ Demande: ${userMessage}`;
                             type="text"
                             className="input-field"
                             value={templateName}
-                            onChange={(e) => setTemplateName(e.target.value)}
+                            onChange={(event) => setTemplateName(event.target.value)}
                             style={{ marginBottom: 0, minWidth: '200px', padding: '6px 10px' }}
-                            placeholder="Nom du Template"
+                            placeholder="Nom du template"
                         />
                     </div>
-                    
+
                     <div style={{ display: 'flex', gap: '10px' }}>
-                        <button onClick={compileLatex} className="btn btn-secondary" disabled={isCompiling}>
+                        <button onClick={compileLatexPreview} className="btn btn-secondary" disabled={isCompiling}>
                             {isCompiling ? <RefreshCw size={16} className="loader" style={{ border: 'none' }} /> : <Play size={16} />}
-                            <span>Essayer</span>
+                            <span>Apercu</span>
                         </button>
                         <button onClick={handleSaveTemplate} className="btn btn-primary" disabled={isSaving}>
                             <Save size={16} />
@@ -282,19 +312,18 @@ Demande: ${userMessage}`;
                         defaultLanguage="latex"
                         theme="vs-dark"
                         value={latexCode}
-                        onChange={(val) => setLatexCode(val)}
+                        onChange={(value) => setLatexCode(value ?? '')}
                         options={{ minimap: { enabled: false }, fontSize: 14, wordWrap: 'on', padding: { top: 16 } }}
                     />
                 </div>
             </div>
 
-            {/* Colonne Droite : Prévisualisation PDF */}
             <div className="preview-panel">
                 <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-surface)' }}>
-                    <h3 style={{ fontSize: '1rem', fontWeight: '500', color: 'var(--text-primary)' }}>Prévisualisation du Template</h3>
+                    <h3 style={{ fontSize: '1rem', fontWeight: '500', color: 'var(--text-primary)' }}>Previsualisation du template</h3>
                     {pdfUrl && (
                         <button onClick={downloadPdf} className="btn btn-secondary" style={{ padding: '0.25rem 0.75rem' }}>
-                            <Download size={16} /> Télécharger
+                            <Download size={16} /> Telecharger
                         </button>
                     )}
                 </div>
@@ -313,9 +342,9 @@ Demande: ${userMessage}`;
                             title="PDF Preview"
                         />
                     ) : compileError ? (
-                        <div style={{ color: 'var(--danger)', textAlign: 'center' }}>
+                        <div style={{ color: 'var(--danger)', textAlign: 'center', padding: '1rem' }}>
                             <FileText size={48} style={{ opacity: 0.5, margin: '0 auto 1rem' }} />
-                            <p>Erreur lors de la compilation</p>
+                            <p>{compileError}</p>
                         </div>
                     ) : (
                         <div style={{ color: '#4b5563', textAlign: 'center' }}>
@@ -325,7 +354,6 @@ Demande: ${userMessage}`;
                     )}
                 </div>
             </div>
-            
         </div>
     );
 };

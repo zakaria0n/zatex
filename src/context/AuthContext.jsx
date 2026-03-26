@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
-
-const AuthContext = createContext();
+import { AuthContext } from './auth-context';
 
 export const AuthProvider = ({ children }) => {
     const [session, setSession] = useState(null);
@@ -9,21 +8,21 @@ export const AuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Obtenir la session courante
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            setSession(session);
-            if (session?.user) {
-                fetchUserProfile(session.user.id);
+        supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
+            setSession(currentSession);
+
+            if (currentSession?.user) {
+                fetchUserProfile(currentSession.user.id);
             } else {
                 setLoading(false);
             }
         });
 
-        // Écouter les changements d'auth
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-            setSession(session);
-            if (session?.user) {
-                fetchUserProfile(session.user.id);
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+            setSession(currentSession);
+
+            if (currentSession?.user) {
+                fetchUserProfile(currentSession.user.id);
             } else {
                 setUserProfile(null);
                 setLoading(false);
@@ -42,12 +41,12 @@ export const AuthProvider = ({ children }) => {
                 .single();
 
             if (error) {
-                console.error("Error fetching user profile:", error);
+                console.error('Error fetching user profile:', error);
             } else {
                 setUserProfile(data);
             }
-        } catch (err) {
-            console.error(err);
+        } catch (error) {
+            console.error(error);
         } finally {
             setLoading(false);
         }
@@ -60,14 +59,14 @@ export const AuthProvider = ({ children }) => {
     const register = async (email, password, userData) => {
         const { data, error } = await supabase.auth.signUp({
             email,
-            password,
+            password
         });
 
-        if (error) return { error };
+        if (error) {
+            return { error };
+        }
 
-        // Si on a l'utilisateur, mettre à jour la base de données avec les extras
         if (data?.user) {
-            // Le trigger gère déjà la création avec l'email, on fait juste un update
             const { error: updateError } = await supabase
                 .from('users')
                 .update({
@@ -77,7 +76,9 @@ export const AuthProvider = ({ children }) => {
                 })
                 .eq('id', data.user.id);
 
-            if (updateError) console.error("Error updating additional profile info:", updateError);
+            if (updateError) {
+                console.error('Error updating additional profile info:', updateError);
+            }
         }
 
         return { data, error: null };
@@ -92,8 +93,4 @@ export const AuthProvider = ({ children }) => {
             {!loading && children}
         </AuthContext.Provider>
     );
-};
-
-export const useAuth = () => {
-    return useContext(AuthContext);
 };

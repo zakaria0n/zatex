@@ -1,8 +1,8 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 
-// Pages placeholders (to be created)
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Waitlist from './pages/Waitlist';
@@ -39,19 +39,6 @@ const ProtectedRoute = ({ children }) => {
         </div>
       </div>
     );
-  }
-
-  return children;
-};
-
-// Admin Route Component
-const AdminRoute = ({ children }) => {
-  const { session, userProfile, loading } = useAuth();
-
-  if (loading) return null;
-
-  if (!session || userProfile?.role !== 'admin') {
-    return <Navigate to="/" replace />;
   }
 
   return children;
