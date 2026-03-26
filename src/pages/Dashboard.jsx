@@ -26,7 +26,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
 `);
     const [pdfUrl, setPdfUrl] = useState(null);
     const [isCompiling, setIsCompiling] = useState(false);
-    const [compileError, setCompileError] = useState(false);
+    const [compileError, setCompileError] = useState(null); // null or error string
 
     // Templates State
     const [templates, setTemplates] = useState([]);
@@ -76,7 +76,7 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
 
     const compileLatex = async () => {
         setIsCompiling(true);
-        setCompileError(false);
+        setCompileError(null);
         try {
             const { data } = await axios.post(
                 `${API_URL}/api/latex/compile`,
@@ -89,7 +89,8 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
             }
         } catch (error) {
             console.error("Compilation error", error);
-            setCompileError(true);
+            const errMsg = error.response?.data?.error || error.message || 'Erreur de compilation inconnue';
+            setCompileError(errMsg);
         } finally {
             setIsCompiling(false);
         }
@@ -381,9 +382,40 @@ Ceci est votre code Latex initialisé automatiquement. Demandez à l'IA de le mo
                             title="PDF Preview"
                         />
                     ) : compileError ? (
-                        <div style={{ color: 'var(--danger)', textAlign: 'center' }}>
-                            <FileText size={48} style={{ opacity: 0.5, margin: '0 auto 1rem' }} />
-                            <p>Erreur lors de la compilation LaTeX</p>
+                        <div style={{ width: '100%', height: '100%', overflow: 'auto', padding: '1rem', boxSizing: 'border-box' }}>
+                            <div style={{
+                                backgroundColor: '#1a0000',
+                                border: '1px solid #7f1d1d',
+                                borderRadius: '8px',
+                                padding: '1rem',
+                                color: '#fca5a5',
+                                fontFamily: '"Fira Mono", "Courier New", monospace',
+                                fontSize: '0.78rem',
+                                lineHeight: '1.6',
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word'
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.75rem', borderBottom: '1px solid #7f1d1d', paddingBottom: '0.5rem' }}>
+                                    <span style={{ fontSize: '1rem' }}>🔴</span>
+                                    <span style={{ color: '#f87171', fontWeight: '600', fontSize: '0.85rem', fontFamily: 'inherit' }}>Erreur de compilation pdfLaTeX</span>
+                                </div>
+                                {compileError.split('\n').map((line, i) => {
+                                    const isErrorLine = line.startsWith('!');
+                                    const isLinNum = line.startsWith('l.');
+                                    return (
+                                        <div key={i} style={{
+                                            color: isErrorLine ? '#f87171' : isLinNum ? '#fbbf24' : '#fca5a5',
+                                            fontWeight: isErrorLine ? '700' : 'normal',
+                                            paddingLeft: isLinNum ? '1rem' : '0'
+                                        }}>
+                                            {line || '\u00A0'}
+                                        </div>
+                                    );
+                                })}
+                                <div style={{ marginTop: '1rem', borderTop: '1px solid #7f1d1d', paddingTop: '0.75rem', color: '#9ca3af', fontSize: '0.75rem' }}>
+                                    💡 Corrigez les lignes en rouge dans l'éditeur et recompilez.
+                                </div>
+                            </div>
                         </div>
                     ) : (
                         <div style={{ color: '#4b5563', textAlign: 'center' }}>
