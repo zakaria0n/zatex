@@ -18,11 +18,21 @@ const INITIAL_LATEX = `\\documentclass{article}
 
 const extractCompletedLatexBlock = (responseText) => {
     const match = responseText.match(/```(?:latex|tex)?\s*([\s\S]*?)```/);
-    if (!match?.[1]) {
+    if (match?.[1]) {
+        const candidate = match[1].trim();
+        const hasDocumentBounds = candidate.includes('\\begin{document}') && candidate.includes('\\end{document}');
+
+        if (hasDocumentBounds) {
+            return candidate;
+        }
+    }
+
+    const fallbackMatch = responseText.match(/(\\documentclass[\s\S]*?\\end\{document\})/);
+    if (!fallbackMatch?.[1]) {
         return null;
     }
 
-    const candidate = match[1].trim();
+    const candidate = fallbackMatch[1].trim();
     const hasDocumentBounds = candidate.includes('\\begin{document}') && candidate.includes('\\end{document}');
 
     return hasDocumentBounds ? candidate : null;
@@ -48,6 +58,12 @@ const Dashboard = () => {
     const messagesEndRef = useRef(null);
     const compileTimeoutRef = useRef(null);
     const initialDocumentSeededRef = useRef(false);
+    const latestLatexRef = useRef(INITIAL_LATEX);
+
+    const updateLatexCode = useCallback((nextLatex) => {
+        latestLatexRef.current = nextLatex;
+        setLatexCode(nextLatex);
+    }, []);
 
     useEffect(() => {
         if (!userProfile?.full_name || initialDocumentSeededRef.current) {
@@ -55,7 +71,7 @@ const Dashboard = () => {
         }
 
         initialDocumentSeededRef.current = true;
-        setLatexCode(`\\documentclass{article}
+        updateLatexCode(`\\documentclass{article}
 \\usepackage[utf8]{inputenc}
 \\title{Bienvenue sur ZATEX}
 \\author{${userProfile.full_name}}
@@ -67,7 +83,7 @@ const Dashboard = () => {
 Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modifier ou de creer une structure personnalisee.
 \\end{document}
 `);
-    }, [userProfile?.full_name]);
+    }, [updateLatexCode, userProfile?.full_name]);
 
     useEffect(() => {
         const fetchTemplates = async () => {
@@ -89,11 +105,13 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
     }, [messages]);
 
     const compileLatex = useCallback(async ({ saveDocument = false } = {}) => {
-        if (!latexCode.trim()) {
+        const currentLatex = latestLatexRef.current;
+
+        if (!currentLatex.trim()) {
             return;
         }
 
-        if (!hasValidDocumentBounds(latexCode)) {
+        if (!hasValidDocumentBounds(currentLatex)) {
             if (!saveDocument) {
                 setCompileError("Document LaTeX incomplet: \\begin{document} ou \\end{document} manquant.");
             }
@@ -112,7 +130,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
             const { data } = await axios.post(
                 `${API_URL}/api/latex/compile`,
                 {
-                    latexContent: latexCode,
+                    latexContent: currentLatex,
                     title: 'Document',
                     templateId: selectedTemplateId || null,
                     saveDocument
@@ -139,7 +157,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                 setIsCompiling(false);
             }
         }
-    }, [latexCode, selectedTemplateId, session.access_token]);
+    }, [selectedTemplateId, session.access_token]);
 
     const compileLatexPreview = useCallback(async () => compileLatex({ saveDocument: false }), [compileLatex]);
 
@@ -196,7 +214,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
             role: message.role,
             content: message.content
         }))));
-        formData.append('currentLatex', latexCode);
+        formData.append('currentLatex', latestLatexRef.current);
         formData.append('templateContent', selectedTemplateObj ? selectedTemplateObj.latex_content : '');
 
         if (selectedFile) {
@@ -287,7 +305,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
 
                         const completedLatex = extractCompletedLatexBlock(assistantFullResponse);
                         if (completedLatex) {
-                            setLatexCode(completedLatex);
+                            updateLatexCode(completedLatex);
                         }
                     } catch (error) {
                         console.error('Erreur parsing SSE chat:', error);
@@ -302,6 +320,11 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                     .trim();
                 return nextMessages;
             });
+
+            const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
+            if (finalLatex) {
+                updateLatexCode(finalLatex);
+            }
             setSelectedFile(null);
         } catch (error) {
             console.error('Erreur Chat API', error);
@@ -330,7 +353,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                         title="Nouveau document"
                         onClick={() => {
                             setMessages([{ role: 'assistant', content: 'Nouveau document. Que souhaitez-vous generer ?' }]);
-                            setLatexCode(INITIAL_LATEX);
+                            updateLatexCode(INITIAL_LATEX);
                             setPdfUrl(null);
                             setCompileError(null);
                             setSelectedFile(null);
@@ -461,7 +484,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                         defaultLanguage="latex"
                         theme="vs-dark"
                         value={latexCode}
-                        onChange={(value) => setLatexCode(value ?? '')}
+                        onChange={(value) => updateLatexCode(value ?? '')}
                         options={{
                             minimap: { enabled: false },
                             fontSize: 14,

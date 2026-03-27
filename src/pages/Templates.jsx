@@ -9,11 +9,21 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 const extractCompletedLatexBlock = (responseText) => {
     const match = responseText.match(/```(?:latex|tex)?\s*([\s\S]*?)```/);
-    if (!match?.[1]) {
+    if (match?.[1]) {
+        const candidate = match[1].trim();
+        const hasDocumentBounds = candidate.includes('\\begin{document}') && candidate.includes('\\end{document}');
+
+        if (hasDocumentBounds) {
+            return candidate;
+        }
+    }
+
+    const fallbackMatch = responseText.match(/(\\documentclass[\s\S]*?\\end\{document\})/);
+    if (!fallbackMatch?.[1]) {
         return null;
     }
 
-    const candidate = match[1].trim();
+    const candidate = fallbackMatch[1].trim();
     const hasDocumentBounds = candidate.includes('\\begin{document}') && candidate.includes('\\end{document}');
 
     return hasDocumentBounds ? candidate : null;
@@ -45,17 +55,33 @@ const Templates = () => {
     const [isGenerating, setIsGenerating] = useState(false);
     const messagesEndRef = useRef(null);
     const compileTimeoutRef = useRef(null);
+    const latestLatexRef = useRef(`\\documentclass{article}
+\\usepackage[utf8]{inputenc}
+
+% Ajoutez vos styles et reglages ici
+
+\\begin{document}
+% Le contenu genere par l'IA viendra ci-dessous
+\\end{document}
+`);
+
+    const updateLatexCode = useCallback((nextLatex) => {
+        latestLatexRef.current = nextLatex;
+        setLatexCode(nextLatex);
+    }, []);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages]);
 
     const compileLatexPreview = useCallback(async () => {
-        if (!latexCode.trim()) {
+        const currentLatex = latestLatexRef.current;
+
+        if (!currentLatex.trim()) {
             return;
         }
 
-        if (!hasValidDocumentBounds(latexCode)) {
+        if (!hasValidDocumentBounds(currentLatex)) {
             setCompileError("Document LaTeX incomplet: \\begin{document} ou \\end{document} manquant.");
             return;
         }
@@ -67,7 +93,7 @@ const Templates = () => {
             const { data } = await axios.post(
                 `${API_URL}/api/latex/compile`,
                 {
-                    latexContent: latexCode,
+                    latexContent: currentLatex,
                     title: templateName,
                     templateId: null,
                     saveDocument: false
@@ -82,7 +108,7 @@ const Templates = () => {
         } finally {
             setIsCompiling(false);
         }
-    }, [latexCode, session.access_token, templateName]);
+    }, [session.access_token, templateName]);
 
     useEffect(() => {
         if (compileTimeoutRef.current) {
@@ -131,7 +157,7 @@ Demande: ${userMessage}`;
                 body: JSON.stringify({
                     prompt: templatePrompt,
                     history: messages.map((message) => ({ role: message.role, content: message.content })),
-                    currentLatex: latexCode
+                    currentLatex: latestLatexRef.current
                 })
             });
 
@@ -187,7 +213,7 @@ Demande: ${userMessage}`;
 
                         const completedLatex = extractCompletedLatexBlock(assistantFullResponse);
                         if (completedLatex) {
-                            setLatexCode(completedLatex);
+                            updateLatexCode(completedLatex);
                         }
                     } catch (error) {
                         console.error('Erreur parsing SSE template:', error);
@@ -202,6 +228,11 @@ Demande: ${userMessage}`;
                     .trim();
                 return nextMessages;
             });
+
+            const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
+            if (finalLatex) {
+                updateLatexCode(finalLatex);
+            }
         } catch (error) {
             console.error('Erreur Chat API', error);
             const errorMsg = error.message || 'Erreur de generation du template.';
@@ -331,7 +362,7 @@ Demande: ${userMessage}`;
                         defaultLanguage="latex"
                         theme="vs-dark"
                         value={latexCode}
-                        onChange={(value) => setLatexCode(value ?? '')}
+                        onChange={(value) => updateLatexCode(value ?? '')}
                         options={{ minimap: { enabled: false }, fontSize: 14, wordWrap: 'on', padding: { top: 16 } }}
                     />
                 </div>
