@@ -234,6 +234,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
         const userMessage = currentPrompt.trim() || 'Analyse ce fichier et aide-moi a mettre a jour le document.';
         const fileName = selectedFile ? selectedFile.name : null;
         const displayMessage = fileName ? `${userMessage}\n[Fichier joint: ${fileName}]` : userMessage;
+        const latexBeforeRequest = latestLatexRef.current;
 
         setMessages((prev) => [...prev, { role: 'user', content: displayMessage }, { role: 'assistant', content: '' }]);
         setCurrentPrompt('');
@@ -313,18 +314,26 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                 }
             }
 
+            const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
+            const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
+
+            if (finalLatex) {
+                updateLatexCode(finalLatex);
+            }
+
             setMessages((prev) => {
                 const nextMessages = [...prev];
                 nextMessages[nextMessages.length - 1].content = assistantFullResponse
-                    .replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Code LaTeX mis a jour]*\n')
+                    .replace(
+                        /```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g,
+                        latexWasUpdated
+                            ? '\n*[Code LaTeX mis a jour]*\n'
+                            : '\n*[Aucun changement LaTeX valide detecte]*\n'
+                    )
                     .trim();
                 return nextMessages;
             });
 
-            const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
-            if (finalLatex) {
-                updateLatexCode(finalLatex);
-            }
             setSelectedFile(null);
         } catch (error) {
             console.error('Erreur Chat API', error);

@@ -139,6 +139,7 @@ const Templates = () => {
         }
 
         const userMessage = currentPrompt.trim();
+        const latexBeforeRequest = latestLatexRef.current;
         setMessages((prev) => [...prev, { role: 'user', content: userMessage }, { role: 'assistant', content: '' }]);
         setCurrentPrompt('');
         setIsGenerating(true);
@@ -221,18 +222,25 @@ Demande: ${userMessage}`;
                 }
             }
 
-            setMessages((prev) => {
-                const nextMessages = [...prev];
-                nextMessages[nextMessages.length - 1].content = assistantFullResponse
-                    .replace(/```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g, '\n*[Template LaTeX mis a jour]*\n')
-                    .trim();
-                return nextMessages;
-            });
-
             const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
+            const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
+
             if (finalLatex) {
                 updateLatexCode(finalLatex);
             }
+
+            setMessages((prev) => {
+                const nextMessages = [...prev];
+                nextMessages[nextMessages.length - 1].content = assistantFullResponse
+                    .replace(
+                        /```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g,
+                        latexWasUpdated
+                            ? '\n*[Template LaTeX mis a jour]*\n'
+                            : '\n*[Aucun changement LaTeX valide detecte]*\n'
+                    )
+                    .trim();
+                return nextMessages;
+            });
         } catch (error) {
             console.error('Erreur Chat API', error);
             const errorMsg = error.message || 'Erreur de generation du template.';
