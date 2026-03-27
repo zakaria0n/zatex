@@ -38,11 +38,26 @@ const extractCompletedLatexBlock = (responseText) => {
     return hasDocumentBounds ? candidate : null;
 };
 
+const extractStreamingLatexDraft = (responseText) => {
+    const openFenceMatch = responseText.match(/```(?:latex|tex)?\s*([\s\S]*)$/);
+    if (openFenceMatch?.[1]) {
+        return openFenceMatch[1].trimStart();
+    }
+
+    const rawDocumentMatch = responseText.match(/(\\documentclass[\s\S]*)$/);
+    if (rawDocumentMatch?.[1]) {
+        return rawDocumentMatch[1].trimStart();
+    }
+
+    return null;
+};
+
 const hasValidDocumentBounds = (latex) => latex.includes('\\begin{document}') && latex.includes('\\end{document}');
 
 const Dashboard = () => {
     const { session, userProfile } = useAuth();
     const [latexCode, setLatexCode] = useState(INITIAL_LATEX);
+    const [streamingLatexDraft, setStreamingLatexDraft] = useState(null);
     const [pdfUrl, setPdfUrl] = useState(null);
     const [isCompiling, setIsCompiling] = useState(false);
     const [isSavingDocument, setIsSavingDocument] = useState(false);
@@ -63,6 +78,16 @@ const Dashboard = () => {
     const updateLatexCode = useCallback((nextLatex) => {
         latestLatexRef.current = nextLatex;
         setLatexCode(nextLatex);
+    }, []);
+
+    const applyStreamingDraft = useCallback((draftLatex) => {
+        setStreamingLatexDraft(draftLatex);
+        setLatexCode(draftLatex);
+    }, []);
+
+    const resetStreamingDraft = useCallback(() => {
+        setStreamingLatexDraft(null);
+        setLatexCode(latestLatexRef.current);
     }, []);
 
     useEffect(() => {
@@ -168,6 +193,10 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
             return undefined;
         }
 
+        if (streamingLatexDraft) {
+            return undefined;
+        }
+
         if (compileTimeoutRef.current) {
             clearTimeout(compileTimeoutRef.current);
         }
@@ -181,7 +210,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                 clearTimeout(compileTimeoutRef.current);
             }
         };
-    }, [compileLatexPreview, latexCode, selectedTemplateId]);
+    }, [compileLatexPreview, latexCode, selectedTemplateId, streamingLatexDraft]);
 
     const downloadPdf = () => {
         if (pdfUrl) {
@@ -239,6 +268,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
         setMessages((prev) => [...prev, { role: 'user', content: displayMessage }, { role: 'assistant', content: '' }]);
         setCurrentPrompt('');
         setIsGenerating(true);
+        setStreamingLatexDraft(null);
 
         try {
             if (selectedFile && selectedFile.type === 'application/pdf') {
@@ -306,7 +336,14 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
 
                         const completedLatex = extractCompletedLatexBlock(assistantFullResponse);
                         if (completedLatex) {
+                            setStreamingLatexDraft(null);
                             updateLatexCode(completedLatex);
+                            continue;
+                        }
+
+                        const streamingLatex = extractStreamingLatexDraft(assistantFullResponse);
+                        if (streamingLatex) {
+                            applyStreamingDraft(streamingLatex);
                         }
                     } catch (error) {
                         console.error('Erreur parsing SSE chat:', error);
@@ -318,7 +355,10 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
             const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
 
             if (finalLatex) {
+                setStreamingLatexDraft(null);
                 updateLatexCode(finalLatex);
+            } else {
+                resetStreamingDraft();
             }
 
             setMessages((prev) => {
@@ -337,6 +377,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
             setSelectedFile(null);
         } catch (error) {
             console.error('Erreur Chat API', error);
+            resetStreamingDraft();
             const errorMsg = error.message || "Desole, une erreur s'est produite avec l'IA.";
             setMessages((prev) => {
                 const nextMessages = [...prev];
@@ -362,6 +403,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                         title="Nouveau document"
                         onClick={() => {
                             setMessages([{ role: 'assistant', content: 'Nouveau document. Que souhaitez-vous generer ?' }]);
+                            setStreamingLatexDraft(null);
                             updateLatexCode(INITIAL_LATEX);
                             setPdfUrl(null);
                             setCompileError(null);
@@ -493,7 +535,10 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                         defaultLanguage="latex"
                         theme="vs-dark"
                         value={latexCode}
-                        onChange={(value) => updateLatexCode(value ?? '')}
+                        onChange={(value) => {
+                            setStreamingLatexDraft(null);
+                            updateLatexCode(value ?? '');
+                        }}
                         options={{
                             minimap: { enabled: false },
                             fontSize: 14,

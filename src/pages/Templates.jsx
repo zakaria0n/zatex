@@ -29,6 +29,20 @@ const extractCompletedLatexBlock = (responseText) => {
     return hasDocumentBounds ? candidate : null;
 };
 
+const extractStreamingLatexDraft = (responseText) => {
+    const openFenceMatch = responseText.match(/```(?:latex|tex)?\s*([\s\S]*)$/);
+    if (openFenceMatch?.[1]) {
+        return openFenceMatch[1].trimStart();
+    }
+
+    const rawDocumentMatch = responseText.match(/(\\documentclass[\s\S]*)$/);
+    if (rawDocumentMatch?.[1]) {
+        return rawDocumentMatch[1].trimStart();
+    }
+
+    return null;
+};
+
 const hasValidDocumentBounds = (latex) => latex.includes('\\begin{document}') && latex.includes('\\end{document}');
 
 const Templates = () => {
@@ -44,6 +58,7 @@ const Templates = () => {
 % Le contenu genere par l'IA viendra ci-dessous
 \\end{document}
 `);
+    const [streamingLatexDraft, setStreamingLatexDraft] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
     const [pdfUrl, setPdfUrl] = useState(null);
     const [isCompiling, setIsCompiling] = useState(false);
@@ -68,6 +83,16 @@ const Templates = () => {
     const updateLatexCode = useCallback((nextLatex) => {
         latestLatexRef.current = nextLatex;
         setLatexCode(nextLatex);
+    }, []);
+
+    const applyStreamingDraft = useCallback((draftLatex) => {
+        setStreamingLatexDraft(draftLatex);
+        setLatexCode(draftLatex);
+    }, []);
+
+    const resetStreamingDraft = useCallback(() => {
+        setStreamingLatexDraft(null);
+        setLatexCode(latestLatexRef.current);
     }, []);
 
     useEffect(() => {
@@ -111,6 +136,10 @@ const Templates = () => {
     }, [session.access_token, templateName]);
 
     useEffect(() => {
+        if (streamingLatexDraft) {
+            return undefined;
+        }
+
         if (compileTimeoutRef.current) {
             clearTimeout(compileTimeoutRef.current);
         }
@@ -124,7 +153,7 @@ const Templates = () => {
                 clearTimeout(compileTimeoutRef.current);
             }
         };
-    }, [compileLatexPreview, latexCode]);
+    }, [compileLatexPreview, latexCode, streamingLatexDraft]);
 
     const downloadPdf = () => {
         if (pdfUrl) {
@@ -143,6 +172,7 @@ const Templates = () => {
         setMessages((prev) => [...prev, { role: 'user', content: userMessage }, { role: 'assistant', content: '' }]);
         setCurrentPrompt('');
         setIsGenerating(true);
+        setStreamingLatexDraft(null);
 
         try {
             const templatePrompt = `L'utilisateur souhaite creer un template LaTeX reutilisable.
@@ -214,7 +244,14 @@ Demande: ${userMessage}`;
 
                         const completedLatex = extractCompletedLatexBlock(assistantFullResponse);
                         if (completedLatex) {
+                            setStreamingLatexDraft(null);
                             updateLatexCode(completedLatex);
+                            continue;
+                        }
+
+                        const streamingLatex = extractStreamingLatexDraft(assistantFullResponse);
+                        if (streamingLatex) {
+                            applyStreamingDraft(streamingLatex);
                         }
                     } catch (error) {
                         console.error('Erreur parsing SSE template:', error);
@@ -226,7 +263,10 @@ Demande: ${userMessage}`;
             const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
 
             if (finalLatex) {
+                setStreamingLatexDraft(null);
                 updateLatexCode(finalLatex);
+            } else {
+                resetStreamingDraft();
             }
 
             setMessages((prev) => {
@@ -243,6 +283,7 @@ Demande: ${userMessage}`;
             });
         } catch (error) {
             console.error('Erreur Chat API', error);
+            resetStreamingDraft();
             const errorMsg = error.message || 'Erreur de generation du template.';
             setMessages((prev) => {
                 const nextMessages = [...prev];
@@ -370,7 +411,10 @@ Demande: ${userMessage}`;
                         defaultLanguage="latex"
                         theme="vs-dark"
                         value={latexCode}
-                        onChange={(value) => updateLatexCode(value ?? '')}
+                        onChange={(value) => {
+                            setStreamingLatexDraft(null);
+                            updateLatexCode(value ?? '');
+                        }}
                         options={{ minimap: { enabled: false }, fontSize: 14, wordWrap: 'on', padding: { top: 16 } }}
                     />
                 </div>
