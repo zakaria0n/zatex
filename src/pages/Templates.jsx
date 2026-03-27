@@ -79,19 +79,31 @@ const Templates = () => {
 % Le contenu genere par l'IA viendra ci-dessous
 \\end{document}
 `);
+    const displayedLatexRef = useRef(`\\documentclass{article}
+\\usepackage[utf8]{inputenc}
+
+% Ajoutez vos styles et reglages ici
+
+\\begin{document}
+% Le contenu genere par l'IA viendra ci-dessous
+\\end{document}
+`);
 
     const updateLatexCode = useCallback((nextLatex) => {
         latestLatexRef.current = nextLatex;
+        displayedLatexRef.current = nextLatex;
         setLatexCode(nextLatex);
     }, []);
 
     const applyStreamingDraft = useCallback((draftLatex) => {
         setStreamingLatexDraft(draftLatex);
+        displayedLatexRef.current = draftLatex;
         setLatexCode(draftLatex);
     }, []);
 
     const resetStreamingDraft = useCallback(() => {
         setStreamingLatexDraft(null);
+        displayedLatexRef.current = latestLatexRef.current;
         setLatexCode(latestLatexRef.current);
     }, []);
 
@@ -261,14 +273,18 @@ Demande: ${userMessage}`;
 
             const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
             const finalStreamingDraft = extractStreamingLatexDraft(assistantFullResponse);
+            const displayedLatex = displayedLatexRef.current;
             const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
             const draftWasUpdated = Boolean(finalStreamingDraft && finalStreamingDraft !== latexBeforeRequest);
+            const visibleDraftWasUpdated = displayedLatex !== latexBeforeRequest;
 
             if (finalLatex) {
                 setStreamingLatexDraft(null);
                 updateLatexCode(finalLatex);
             } else if (finalStreamingDraft) {
                 applyStreamingDraft(finalStreamingDraft);
+            } else if (visibleDraftWasUpdated) {
+                setStreamingLatexDraft(displayedLatex);
             } else {
                 resetStreamingDraft();
             }
@@ -280,7 +296,7 @@ Demande: ${userMessage}`;
                         /```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g,
                         latexWasUpdated
                             ? '\n*[Template LaTeX mis a jour]*\n'
-                            : draftWasUpdated
+                            : draftWasUpdated || visibleDraftWasUpdated
                                 ? '\n*[Brouillon LaTeX affiche en direct, reponse incomplete]*\n'
                                 : '\n*[Aucun changement LaTeX valide detecte]*\n'
                     )
@@ -419,6 +435,7 @@ Demande: ${userMessage}`;
                         value={latexCode}
                         onChange={(value) => {
                             setStreamingLatexDraft(null);
+                            displayedLatexRef.current = value ?? '';
                             updateLatexCode(value ?? '');
                         }}
                         options={{ minimap: { enabled: false }, fontSize: 14, wordWrap: 'on', padding: { top: 16 } }}

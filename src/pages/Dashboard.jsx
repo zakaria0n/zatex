@@ -74,19 +74,23 @@ const Dashboard = () => {
     const compileTimeoutRef = useRef(null);
     const initialDocumentSeededRef = useRef(false);
     const latestLatexRef = useRef(INITIAL_LATEX);
+    const displayedLatexRef = useRef(INITIAL_LATEX);
 
     const updateLatexCode = useCallback((nextLatex) => {
         latestLatexRef.current = nextLatex;
+        displayedLatexRef.current = nextLatex;
         setLatexCode(nextLatex);
     }, []);
 
     const applyStreamingDraft = useCallback((draftLatex) => {
         setStreamingLatexDraft(draftLatex);
+        displayedLatexRef.current = draftLatex;
         setLatexCode(draftLatex);
     }, []);
 
     const resetStreamingDraft = useCallback(() => {
         setStreamingLatexDraft(null);
+        displayedLatexRef.current = latestLatexRef.current;
         setLatexCode(latestLatexRef.current);
     }, []);
 
@@ -353,14 +357,18 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
 
             const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
             const finalStreamingDraft = extractStreamingLatexDraft(assistantFullResponse);
+            const displayedLatex = displayedLatexRef.current;
             const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
             const draftWasUpdated = Boolean(finalStreamingDraft && finalStreamingDraft !== latexBeforeRequest);
+            const visibleDraftWasUpdated = displayedLatex !== latexBeforeRequest;
 
             if (finalLatex) {
                 setStreamingLatexDraft(null);
                 updateLatexCode(finalLatex);
             } else if (finalStreamingDraft) {
                 applyStreamingDraft(finalStreamingDraft);
+            } else if (visibleDraftWasUpdated) {
+                setStreamingLatexDraft(displayedLatex);
             } else {
                 resetStreamingDraft();
             }
@@ -372,7 +380,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                         /```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g,
                         latexWasUpdated
                             ? '\n*[Code LaTeX mis a jour]*\n'
-                            : draftWasUpdated
+                            : draftWasUpdated || visibleDraftWasUpdated
                                 ? '\n*[Brouillon LaTeX affiche en direct, reponse incomplete]*\n'
                                 : '\n*[Aucun changement LaTeX valide detecte]*\n'
                     )
@@ -543,6 +551,7 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                         value={latexCode}
                         onChange={(value) => {
                             setStreamingLatexDraft(null);
+                            displayedLatexRef.current = value ?? '';
                             updateLatexCode(value ?? '');
                         }}
                         options={{
