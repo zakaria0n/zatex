@@ -7,6 +7,20 @@ import { useAuth } from '../context/useAuth';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
+const extractCompletedLatexBlock = (responseText) => {
+    const match = responseText.match(/```(?:latex|tex)?\s*([\s\S]*?)```/);
+    if (!match?.[1]) {
+        return null;
+    }
+
+    const candidate = match[1].trim();
+    const hasDocumentBounds = candidate.includes('\\begin{document}') && candidate.includes('\\end{document}');
+
+    return hasDocumentBounds ? candidate : null;
+};
+
+const hasValidDocumentBounds = (latex) => latex.includes('\\begin{document}') && latex.includes('\\end{document}');
+
 const Templates = () => {
     const { session } = useAuth();
     const navigate = useNavigate();
@@ -38,6 +52,11 @@ const Templates = () => {
 
     const compileLatexPreview = useCallback(async () => {
         if (!latexCode.trim()) {
+            return;
+        }
+
+        if (!hasValidDocumentBounds(latexCode)) {
+            setCompileError("Document LaTeX incomplet: \\begin{document} ou \\end{document} manquant.");
             return;
         }
 
@@ -166,9 +185,9 @@ Demande: ${userMessage}`;
                             return nextMessages;
                         });
 
-                        const match = assistantFullResponse.match(/```(?:latex|tex)?\s*([\s\S]*?)(?:```|$)/);
-                        if (match?.[1]) {
-                            setLatexCode(match[1].trim());
+                        const completedLatex = extractCompletedLatexBlock(assistantFullResponse);
+                        if (completedLatex) {
+                            setLatexCode(completedLatex);
                         }
                     } catch (error) {
                         console.error('Erreur parsing SSE template:', error);

@@ -16,6 +16,20 @@ const INITIAL_LATEX = `\\documentclass{article}
 \\end{document}
 `;
 
+const extractCompletedLatexBlock = (responseText) => {
+    const match = responseText.match(/```(?:latex|tex)?\s*([\s\S]*?)```/);
+    if (!match?.[1]) {
+        return null;
+    }
+
+    const candidate = match[1].trim();
+    const hasDocumentBounds = candidate.includes('\\begin{document}') && candidate.includes('\\end{document}');
+
+    return hasDocumentBounds ? candidate : null;
+};
+
+const hasValidDocumentBounds = (latex) => latex.includes('\\begin{document}') && latex.includes('\\end{document}');
+
 const Dashboard = () => {
     const { session, userProfile } = useAuth();
     const [latexCode, setLatexCode] = useState(INITIAL_LATEX);
@@ -76,6 +90,13 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
 
     const compileLatex = useCallback(async ({ saveDocument = false } = {}) => {
         if (!latexCode.trim()) {
+            return;
+        }
+
+        if (!hasValidDocumentBounds(latexCode)) {
+            if (!saveDocument) {
+                setCompileError("Document LaTeX incomplet: \\begin{document} ou \\end{document} manquant.");
+            }
             return;
         }
 
@@ -264,9 +285,9 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                             return nextMessages;
                         });
 
-                        const match = assistantFullResponse.match(/```(?:latex|tex)?\s*([\s\S]*?)(?:```|$)/);
-                        if (match?.[1]) {
-                            setLatexCode(match[1].trim());
+                        const completedLatex = extractCompletedLatexBlock(assistantFullResponse);
+                        if (completedLatex) {
+                            setLatexCode(completedLatex);
                         }
                     } catch (error) {
                         console.error('Erreur parsing SSE chat:', error);
