@@ -260,11 +260,15 @@ Demande: ${userMessage}`;
             }
 
             const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
+            const finalStreamingDraft = extractStreamingLatexDraft(assistantFullResponse);
             const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
+            const draftWasUpdated = Boolean(finalStreamingDraft && finalStreamingDraft !== latexBeforeRequest);
 
             if (finalLatex) {
                 setStreamingLatexDraft(null);
                 updateLatexCode(finalLatex);
+            } else if (finalStreamingDraft) {
+                applyStreamingDraft(finalStreamingDraft);
             } else {
                 resetStreamingDraft();
             }
@@ -276,7 +280,9 @@ Demande: ${userMessage}`;
                         /```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g,
                         latexWasUpdated
                             ? '\n*[Template LaTeX mis a jour]*\n'
-                            : '\n*[Aucun changement LaTeX valide detecte]*\n'
+                            : draftWasUpdated
+                                ? '\n*[Brouillon LaTeX affiche en direct, reponse incomplete]*\n'
+                                : '\n*[Aucun changement LaTeX valide detecte]*\n'
                     )
                     .trim();
                 return nextMessages;

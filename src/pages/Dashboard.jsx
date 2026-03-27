@@ -352,11 +352,15 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
             }
 
             const finalLatex = extractCompletedLatexBlock(assistantFullResponse);
+            const finalStreamingDraft = extractStreamingLatexDraft(assistantFullResponse);
             const latexWasUpdated = Boolean(finalLatex && finalLatex !== latexBeforeRequest);
+            const draftWasUpdated = Boolean(finalStreamingDraft && finalStreamingDraft !== latexBeforeRequest);
 
             if (finalLatex) {
                 setStreamingLatexDraft(null);
                 updateLatexCode(finalLatex);
+            } else if (finalStreamingDraft) {
+                applyStreamingDraft(finalStreamingDraft);
             } else {
                 resetStreamingDraft();
             }
@@ -368,7 +372,9 @@ Ceci est votre code LaTeX initialise automatiquement. Demandez a l'IA de le modi
                         /```(?:latex|tex)?\s*[\s\S]*?(?:```|$)/g,
                         latexWasUpdated
                             ? '\n*[Code LaTeX mis a jour]*\n'
-                            : '\n*[Aucun changement LaTeX valide detecte]*\n'
+                            : draftWasUpdated
+                                ? '\n*[Brouillon LaTeX affiche en direct, reponse incomplete]*\n'
+                                : '\n*[Aucun changement LaTeX valide detecte]*\n'
                     )
                     .trim();
                 return nextMessages;
